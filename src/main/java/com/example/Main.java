@@ -3,12 +3,15 @@ package com.example;
 import java.sql.*;
 import java.util.Arrays;
 import java.util.InputMismatchException;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
 
     private final Scanner scanner = new Scanner(System.in);
-    private Connection connection;
+    private AccountRepository accountRepository;
+    private MoonMissionRepository moonMissionRepository;
+    private DataSource dataSource; // Behålls för att hantera anslutning i getMoonMissionById
 
     public static void main(String[] args) {
         if (isDevMode(args)) {
@@ -28,9 +31,20 @@ public class Main {
             return;
         }
 
+        // --- Konfigurera Repository Pattern ---
+        dataSource = new SimpleDriverManagerDataSource(JDBC_URL, DB_USER, DB_PASS);
+        accountRepository = new JdbcAccountRepository(dataSource);
+        moonMissionRepository = new JdbcMoonMissionRepository(dataSource);
+        // --- Slut Konfiguration ---
+
+        System.out.println("Application initialized.");
+
         try {
-            connection = DriverManager.getConnection(JDBC_URL, DB_USER, DB_PASS);
-            System.out.println("Database connection established.");
+            // Vi använder dataSource.getConnection() här för att testa uppkopplingen
+            // och bekräfta att den fungerar.
+            try (Connection testConnection = dataSource.getConnection()) {
+                System.out.println("Database connection established.");
+            }
 
             if (login()) {
                 mainMenu();
@@ -39,9 +53,9 @@ public class Main {
             }
         } catch (SQLException e) {
             System.err.println("Database error: " + e.getMessage());
-        } finally {
-            closeConnection();
         }
+        // Vi behöver inte stänga en global 'connection' längre,
+        // eftersom varje Repository-metod hanterar sin egen Connection.
     }
 
     // --- Inloggning ---
@@ -52,18 +66,11 @@ public class Main {
         System.out.print("Password: ");
         String password = scanner.nextLine();
 
-        String generatedUsername = username.substring(0, Math.min(username.length(), 3))
-                + (username.length() > 3 ? username.substring(3, Math.min(username.length(), 6)) : "");
-
-        String sql = "SELECT user_id FROM account WHERE name = ? AND password = ?";
-        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
-            stmt.setString(1, username);
-            stmt.setString(2, password);
-            try (ResultSet rs = stmt.executeQuery()) {
-                return rs.next(); // True om användaren hittades
-            }
-        }
+        // Använder AccountRepository
+        return accountRepository.findByNameAndPassword(username, password);
     }
+
+    // ... (handleInvalidLogin förblir oförändrad) ...
 
     private void handleInvalidLogin() {
         System.out.println("Invalid username or password. Press 0 to exit.");
@@ -76,9 +83,10 @@ public class Main {
         }
     }
 
-    // --- Menyhantering  ---
+    // --- Menyhantering ---
 
     private void mainMenu() {
+        // ... (mainMenu och printMenu förblir oförändrade, förutom anropen nedan) ...
         int choice = -1;
         while (choice != 0) {
             printMenu();
@@ -133,15 +141,14 @@ public class Main {
         System.out.println("------------");
     }
 
+
     // 1) List moon missions
     private void listMoonMissions() throws SQLException {
-        String sql = "SELECT spacecraft FROM moon_mission";
-        try (Statement stmt = connection.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) {
-            System.out.println("--- Moon Missions ---");
-            while (rs.next()) {
-                System.out.println(" - " + rs.getString("spacecraft"));
-            }
+        // Använder MoonMissionRepository
+        List<String> spacecrafts = moonMissionRepository.findAllSpacecraftNames();
+        System.out.println("--- Moon Missions ---");
+        for (String name : spacecrafts) {
+            System.out.println(" - " + name);
         }
     }
 
@@ -151,18 +158,19 @@ public class Main {
         long missionId = scanner.nextLong();
         scanner.nextLine();
 
-        String sql = "SELECT * FROM moon_mission WHERE mission_id = ?";
-        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
-            stmt.setLong(1, missionId);
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    System.out.println("--- Mission Details (ID: " + missionId + ") ---");
-                    System.out.println("Spacecraft: " + rs.getString("spacecraft"));
-                    System.out.println("Launch Date: " + rs.getDate("launch_date"));
-                    System.out.println("Outcome: " + rs.getString("outcome"));
-                } else {
-                    System.out.println("Mission with ID " + missionId + " not found.");
-                }
+        // **OBS:** Denna metod kräver ett speciellt flöde eftersom den underliggande
+        // Repository-metoden returnerar en `ResultSet` (ej idealt för Repository-mönstret).
+        // Vi skapar och stänger en Connection här för att hantera ResultSet-livslängden.
+        try (Connection connection = dataSource.getConnection();
+             ResultSet rs = moonMissionRepository.findMissionById(missionId, connection)) {
+
+            if (rs.next()) {
+                System.out.println("--- Mission Details (ID: " + missionId + ") ---");
+                System.out.println("Spacecraft: " + rs.getString("spacecraft"));
+                System.out.println("Launch Date: " + rs.getDate("launch_date"));
+                System.out.println("Outcome: " + rs.getString("outcome"));
+            } else {
+                System.out.println("Mission with ID " + missionId + " not found.");
             }
         }
     }
@@ -173,16 +181,9 @@ public class Main {
         int year = scanner.nextInt();
         scanner.nextLine();
 
-        String sql = "SELECT COUNT(*) FROM moon_mission WHERE YEAR(launch_date) = ?";
-        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
-            stmt.setInt(1, year);
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    int count = rs.getInt(1);
-                    System.out.println("Found " + count + " missions launched in " + year + ".");
-                }
-            }
-        }
+        // Använder MoonMissionRepository
+        int count = moonMissionRepository.countMissionsByYear(year);
+        System.out.println("Found " + count + " missions launched in " + year + ".");
     }
 
     // 4) Create an account
@@ -199,20 +200,13 @@ public class Main {
         String username = firstName.substring(0, Math.min(firstName.length(), 3))
                 + lastName.substring(0, Math.min(lastName.length(), 3));
 
-        String sql = "INSERT INTO account (first_name, last_name, ssn, password, name) VALUES (?, ?, ?, ?, ?)";
-        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
-            stmt.setString(1, firstName);
-            stmt.setString(2, lastName);
-            stmt.setString(3, ssn);
-            stmt.setString(4, password);
-            stmt.setString(5, username);
+        // Använder AccountRepository
+        int rowsAffected = accountRepository.create(firstName, lastName, ssn, password, username);
 
-            int rowsAffected = stmt.executeUpdate();
-            if (rowsAffected > 0) {
-                System.out.println("Account created successfully. Username is " + username + ".");
-            } else {
-                System.out.println("Failed to create account.");
-            }
+        if (rowsAffected > 0) {
+            System.out.println("Account created successfully. Username is " + username + ".");
+        } else {
+            System.out.println("Failed to create account.");
         }
     }
 
@@ -224,17 +218,12 @@ public class Main {
         System.out.print("Enter new password: ");
         String newPassword = scanner.nextLine();
 
-        String sql = "UPDATE account SET password = ? WHERE user_id = ?";
-        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
-            stmt.setString(1, newPassword);
-            stmt.setLong(2, userId);
-
-            int rowsAffected = stmt.executeUpdate();
-            if (rowsAffected > 0) {
-                System.out.println("Account password updated successfully for user_id " + userId + ".");
-            } else {
-                System.out.println("No account found with user_id " + userId + " to update.");
-            }
+        // Använder AccountRepository
+        int rowsAffected = accountRepository.updatePassword(userId, newPassword);
+        if (rowsAffected > 0) {
+            System.out.println("Account password updated successfully for user_id " + userId + ".");
+        } else {
+            System.out.println("No account found with user_id " + userId + " to update.");
         }
     }
 
@@ -244,31 +233,17 @@ public class Main {
         long userId = scanner.nextLong();
         scanner.nextLine();
 
-        String sql = "DELETE FROM account WHERE user_id = ?";
-        try (PreparedStatement stmt = connection.prepareStatement(sql)) {
-            stmt.setLong(1, userId);
+        // Använder AccountRepository
+        int rowsAffected = accountRepository.delete(userId);
 
-            int rowsAffected = stmt.executeUpdate();
-            if (rowsAffected > 0) {
-                System.out.println("Account deleted successfully for user_id " + userId + ".");
-            } else {
-                System.out.println("No account found with user_id " + userId + " to delete.");
-            }
+        if (rowsAffected > 0) {
+            System.out.println("Account deleted successfully for user_id " + userId + ".");
+        } else {
+            System.out.println("No account found with user_id " + userId + " to delete.");
         }
     }
 
-
-    private void closeConnection() {
-        if (connection != null) {
-            try {
-                connection.close();
-                System.out.println("Database connection closed.");
-            } catch (SQLException e) {
-                System.err.println("Error closing connection: " + e.getMessage());
-            }
-        }
-    }
-
+    // ... (closeConnection tas bort eller töms eftersom connections stängs i repositories) ...
 
     private static boolean isDevMode(String[] args) {
         if (Boolean.getBoolean("devMode"))  //Add VM option -DdevMode=true
@@ -289,5 +264,4 @@ public class Main {
         }
         return (v == null || v.trim().isEmpty()) ? null : v.trim();
     }
-
 }
