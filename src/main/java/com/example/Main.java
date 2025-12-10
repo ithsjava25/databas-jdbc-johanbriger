@@ -154,12 +154,15 @@ public class Main {
     // 2) Get a moon mission by mission_id
     private void getMoonMissionById() throws SQLException {
         System.out.print("Enter mission_id: ");
-        long missionId = scanner.nextLong();
-        scanner.nextLine();
+        long missionId;
+        try {
+            missionId = scanner.nextLong();
+            scanner.nextLine();
+        }catch (InputMismatchException e){
+            System.out.println("Please enter a number");
+            return;
+        }
 
-        // **OBS:** Denna metod kräver ett speciellt flöde eftersom den underliggande
-        // Repository-metoden returnerar en `ResultSet` (ej idealt för Repository-mönstret).
-        // Vi skapar och stänger en Connection här för att hantera ResultSet-livslängden.
         try (Connection connection = dataSource.getConnection();
              ResultSet rs = moonMissionRepository.findMissionById(missionId, connection)) {
 
@@ -198,6 +201,11 @@ public class Main {
 
         String username = firstName.substring(0, Math.min(firstName.length(), 3))
                 + lastName.substring(0, Math.min(lastName.length(), 3));
+
+        if (username.isEmpty()) {
+            System.out.println("Cannot create account: first name and last name cannot both be empty.");
+            return;
+            }
 
         // Använder AccountRepository
         int rowsAffected = accountRepository.create(firstName, lastName, ssn, password, username);
