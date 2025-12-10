@@ -11,7 +11,11 @@ public class Main {
     private final Scanner scanner = new Scanner(System.in);
     private AccountRepository accountRepository;
     private MoonMissionRepository moonMissionRepository;
-    private DataSource dataSource; // Behålls för att hantera anslutning i getMoonMissionById
+    private DataSource dataSource; /**
+     * Starts the application: initializes a development database when dev mode is detected and runs the interactive Main flow.
+     *
+     * Uses system properties, environment variables, and command-line arguments to determine dev mode before constructing and running the Main instance.
+     */
 
     public static void main(String[] args) {
         if (isDevMode(args)) {
@@ -20,6 +24,11 @@ public class Main {
         new Main().run();
     }
 
+    /**
+     * Initializes application resources, verifies database configuration and connectivity, then starts the interactive login and main menu flow.
+     *
+     * <p>Specifically, this method resolves JDBC configuration, initializes the data source and repositories, tests a database connection, and proceeds to prompt for user login. If login succeeds it enters the main menu loop; otherwise it handles an invalid login. If required configuration is missing the method prints an error and exits early.</p>
+     */
     public void run() {
 
         String JDBC_URL = resolveConfig("APP_JDBC_URL", "APP_JDBC_URL");
@@ -58,7 +67,12 @@ public class Main {
         // eftersom varje Repository-metod hanterar sin egen Connection.
     }
 
-    // --- Inloggning ---
+    /**
+     * Prompts the user for a username and password and authenticates them using the account repository.
+     *
+     * @return `true` if authentication succeeds, `false` otherwise.
+     * @throws SQLException if a database access error occurs while validating credentials.
+     */
 
     private boolean login() throws SQLException {
         System.out.print("Username: ");
@@ -71,6 +85,11 @@ public class Main {
     }
 
 
+    /**
+     * Shows an invalid-credentials message and waits for the user to confirm exit by entering "0".
+     *
+     * Prints a prompt and consumes input lines until the user types exactly "0".
+     */
     private void handleInvalidLogin() {
         System.out.println("Invalid username or password. Press 0 to exit.");
         while (true) {
@@ -82,7 +101,15 @@ public class Main {
         }
     }
 
-    // --- Menyhantering ---
+    /**
+     * Present the interactive main menu, read user choices, and invoke the corresponding actions.
+     *
+     * Repeatedly displays the menu and processes selections until the user chooses 0 to exit.
+     * Supported choices:
+     * 1 — list moon missions; 2 — get moon mission by ID; 3 — count missions by year;
+     * 4 — create an account; 5 — update an account password; 6 — delete an account.
+     * Handles non-numeric input by prompting the user and reports database operation errors to stderr.
+     */
 
     private void mainMenu() {
         // ... (mainMenu och printMenu förblir oförändrade, förutom anropen nedan) ...
@@ -128,6 +155,11 @@ public class Main {
         }
     }
 
+    /**
+     * Displays the main interactive menu options to the user.
+     *
+     * The menu lists available numeric commands used by the application's main loop.
+     */
     private void printMenu() {
         System.out.println("\n--- Menu ---");
         System.out.println("1) List moon missions (spacecraft names)");
@@ -141,7 +173,14 @@ public class Main {
     }
 
 
-    // 1) List moon missions
+    /**
+     * Prints the spacecraft names of all moon missions to standard output.
+     *
+     * Prints a header line ("--- Moon Missions ---") followed by each spacecraft name
+     * on its own line, prefixed with " - ".
+     *
+     * @throws SQLException if a database access error occurs while retrieving missions
+     */
     private void listMoonMissions() throws SQLException {
         // Använder MoonMissionRepository
         List<String> spacecrafts = moonMissionRepository.findAllSpacecraftNames();
@@ -151,7 +190,14 @@ public class Main {
         }
     }
 
-    // 2) Get a moon mission by mission_id
+    /**
+     * Prompts the user for a mission ID and displays that mission's details if a record exists.
+     *
+     * If the entered mission ID is not a valid number, the method prints a warning and returns
+     * without querying the database.
+     *
+     * @throws SQLException if a database access error occurs while retrieving the mission
+     */
     private void getMoonMissionById() throws SQLException {
         System.out.print("Enter mission_id: ");
         long missionId;
@@ -177,7 +223,11 @@ public class Main {
         }
     }
 
-    // 3) Count missions for a given year
+    /**
+     * Prompts for a year, queries the repository for the number of moon missions launched that year, and prints the result.
+     *
+     * @throws SQLException if a database error occurs while counting missions
+     */
     private void countMissionsByYear() throws SQLException {
         System.out.print("Enter year: ");
         int year = scanner.nextInt();
@@ -188,7 +238,16 @@ public class Main {
         System.out.println("Found " + count + " missions launched in " + year + ".");
     }
 
-    // 4) Create an account
+    /**
+     * Creates a new account by prompting the user for first name, last name, SSN and password,
+     * generates a username from up to the first three characters of the first and last names,
+     * and persists the account via the AccountRepository.
+     *
+     * If the generated username is empty (both names empty) the method prints an error and returns
+     * without creating an account.
+     *
+     * @throws SQLException if the repository fails to perform the database operation
+     */
     private void createAccount() throws SQLException {
         System.out.print("Enter first name: ");
         String firstName = scanner.nextLine();
@@ -217,7 +276,11 @@ public class Main {
         }
     }
 
-    // 5) Update an account password
+    /**
+     * Prompts for a user ID and a new password, updates that account's password, and reports success or absence.
+     *
+     * @throws SQLException if the database update fails
+     */
     private void updateAccountPassword() throws SQLException {
         System.out.print("Enter user_id to update: ");
         long userId = scanner.nextLong();
@@ -234,7 +297,12 @@ public class Main {
         }
     }
 
-    // 6) Delete an account
+    /**
+     * Prompts for a user ID, deletes the corresponding account via the account repository,
+     * and prints whether the deletion succeeded or no matching account was found.
+     *
+     * @throws SQLException if a database access error occurs during the delete operation
+     */
     private void deleteAccount() throws SQLException {
         System.out.print("Enter user_id to delete: ");
         long userId = scanner.nextLong();
@@ -251,6 +319,14 @@ public class Main {
     }
 
 
+    /**
+     * Detects whether the application should run in development mode.
+     *
+     * @param args the command-line arguments; the presence of the `--dev` flag enables dev mode
+     * @return `true` if development mode is enabled via the `devMode` JVM system property (e.g. `-DdevMode=true`),
+     *         the `DEV_MODE` environment variable (case-insensitive), or the `--dev` command-line flag;
+     *         `false` otherwise
+     */
     private static boolean isDevMode(String[] args) {
         if (Boolean.getBoolean("devMode"))  //Add VM option -DdevMode=true
             return true;
