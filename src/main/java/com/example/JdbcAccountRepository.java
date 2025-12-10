@@ -9,10 +9,21 @@ public class JdbcAccountRepository implements AccountRepository {
 
     private final DataSource dataSource;
 
+    /**
+     * Creates a JdbcAccountRepository backed by the provided DataSource.
+     */
     public JdbcAccountRepository(DataSource dataSource) {
         this.dataSource = dataSource;
     }
 
+    /**
+     * Checks whether an account exists for the given username and password.
+     *
+     * @param username the account name to authenticate
+     * @param password the password to match for the account
+     * @return `true` if an account with the specified credentials exists, `false` otherwise
+     * @throws SQLException if a database access error occurs
+     */
     @Override
     public boolean findByNameAndPassword(String username, String password) throws SQLException {
         String sql = "SELECT user_id FROM account WHERE name = ? AND password = ?";
@@ -27,6 +38,17 @@ public class JdbcAccountRepository implements AccountRepository {
         }
     }
 
+    /**
+     * Inserts a new account record with the provided personal and credential fields.
+     *
+     * @param firstName the account holder's first name
+     * @param lastName  the account holder's last name
+     * @param ssn       the account holder's social security number
+     * @param password  the account password to store
+     * @param username  the account username
+     * @return          the number of rows inserted (1 if the account was created, 0 otherwise)
+     * @throws SQLException if a database access error occurs
+     */
     @Override
     public int create(String firstName, String lastName, String ssn, String password, String username) throws SQLException {
         String sql = "INSERT INTO account (first_name, last_name, ssn, password, name) VALUES (?, ?, ?, ?, ?)";
@@ -42,6 +64,14 @@ public class JdbcAccountRepository implements AccountRepository {
         }
     }
 
+    /**
+     * Update the password for the account with the given user ID.
+     *
+     * @param userId the ID of the user whose password will be updated
+     * @param newPassword the new password value to set
+     * @return the number of rows affected by the update
+     * @throws SQLException if a database access error occurs
+     */
     @Override
     public int updatePassword(long userId, String newPassword) throws SQLException {
         String sql = "UPDATE account SET password = ? WHERE user_id = ?";
@@ -54,6 +84,13 @@ public class JdbcAccountRepository implements AccountRepository {
         }
     }
 
+    /**
+     * Deletes the account with the given user ID.
+     *
+     * @param userId the identifier of the account to delete
+     * @return the number of rows deleted (0 if no matching account was found)
+     * @throws SQLException if a database access error occurs
+     */
     @Override
     public int delete(long userId) throws SQLException {
         String sql = "DELETE FROM account WHERE user_id = ?";
