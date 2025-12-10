@@ -30,9 +30,7 @@ public class JdbcMoonMissionRepository implements MoonMissionRepository {
         return names;
     }
 
-    // Observera: Denna metod returnerar en ResultSet och kräver att anroparen stänger både ResultSet och Connection.
-    // I en idealisk Repository-implementation skulle man mappa ResultSet till en Java-objekt (t.ex. Mission-klass)
-    // och stänga resurserna inuti Repository-metoden. För att minimera förändringen här, skickar vi Connection till Main.
+
     @Override
     public ResultSet findMissionById(long missionId, Connection connection) throws SQLException {
         String sql = "SELECT * FROM moon_mission WHERE mission_id = ?";

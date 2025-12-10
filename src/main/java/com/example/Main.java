@@ -70,7 +70,6 @@ public class Main {
         return accountRepository.findByNameAndPassword(username, password);
     }
 
-    // ... (handleInvalidLogin förblir oförändrad) ...
 
     private void handleInvalidLogin() {
         System.out.println("Invalid username or password. Press 0 to exit.");
@@ -243,7 +242,6 @@ public class Main {
         }
     }
 
-    // ... (closeConnection tas bort eller töms eftersom connections stängs i repositories) ...
 
     private static boolean isDevMode(String[] args) {
         if (Boolean.getBoolean("devMode"))  //Add VM option -DdevMode=true
